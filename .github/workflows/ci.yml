@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_NAME: devops-intern-final
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: ShellCheck
+        run: shellcheck scripts/*.sh
+      - name: Hadolint
+        run: docker run --rm -i hadolint/hadolint:v2.12.0 < app/Dockerfile
+
+  build:
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build --build-arg BUILD_SHA=${{ github.sha }} -t ${{ env.IMAGE_NAME }}:ci app
+      - name: Save image
+        run: docker save ${{ env.IMAGE_NAME }}:ci | gzip > image.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image
+          path: image.tar.gz
+          retention-days: 1
+
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: image
+      - name: Load image
+        run: docker load < image.tar.gz
+      - name: Start container
+        run: docker run -d --name app -p 8080:8080 ${{ env.IMAGE_NAME }}:ci
+      - name: Wait for readiness
+        run: |
+          for i in $(seq 1 15); do
+            if curl -fs http://localhost:8080/healthz > /dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs app
+          exit 1
+      - name: Run healthcheck script
+        run: ./scripts/healthcheck.sh http://localhost:8080
+
+  publish:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: image
+      - name: Load image
+        run: docker load < image.tar.gz
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag and push
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker tag ${{ env.IMAGE_NAME }}:ci "$IMAGE:${{ github.sha }}"
+          docker tag ${{ env.IMAGE_NAME }}:ci "$IMAGE:latest"
+          docker push "$IMAGE:${{ github.sha }}"
+          docker push "$IMAGE:latest"
