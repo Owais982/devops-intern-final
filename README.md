@@ -67,3 +67,53 @@ docker compose -f monitoring/docker-compose.yaml up -d
 ```
 
 Grafana is on http://localhost:3001 (user `admin`, password `admin` on a fresh volume).
+
+## Task 1: Source control
+
+- Public repository `devops-intern-final`, work done on `feature/*` branches.
+- Every change was merged into `main` through a pull request that I opened and reviewed (#1 scripts, #2 docker, #3 CI, #4 readme badge, #5 Nomad, #6 monitoring).
+- Conventional commit messages (`feat:`, `ci:`, `docs:`, `chore:`).
+- `.gitignore` excludes editor metadata (`.idea/`, `.vscode/`), `.env` and logs. `.gitattributes` forces LF line endings for scripts and config files.
+- Full commit history: https://github.com/Owais982/devops-intern-final/commits/main
+- Release tag: `v1.0.0`
+
+## Task 2: Linux scripting
+
+Two scripts under `scripts/`. Both start with a shebang, use `set -euo pipefail`, pass ShellCheck with no output (exit code 0) and are committed as executable (mode `100755`). They use bash because `pipefail` is not part of plain POSIX `sh`.
+
+    $ shellcheck scripts/*.sh
+    $ echo $?
+    0
+
+    $ git ls-files --stage scripts
+    100755 1a87d4c56bf8baa22d1f6ec5ce46626c2c9d1e5a 0       scripts/healthcheck.sh
+    100755 45af625ea84462940637911040f7e561b2273e55 0       scripts/sysinfo.sh
+
+`sysinfo.sh` reports user and effective UID, hostname, kernel, ISO-8601 date, disk, memory and Docker daemon status. Output of `./scripts/sysinfo.sh`:
+
+    User: owais (effective UID: 1000)
+    Hostname: DESKTOP-NRSAPSC
+    Kernel: 6.18.58.1-microsoft-standard-WSL2
+    Date: 2026-12-22T14:48:53+05:00
+    Disk usage:
+    Filesystem      Size  Used Avail Use% Mounted on
+    /dev/sdf       1007G  2.2G  954G   1% /
+    Memory usage:
+                   total        used        free      shared  buff/cache   available
+    Mem:           5.7Gi       1.4Gi       859Mi        50Mi       3.7Gi       4.4Gi
+    Swap:          2.0Gi          0B       2.0Gi
+    Docker daemon: running
+
+`healthcheck.sh [URL]` defaults to `http://localhost:8080`, asserts HTTP 200 and exits non-zero otherwise.
+
+    $ ./scripts/healthcheck.sh
+    FAIL: http://localhost:8080 returned HTTP 000 (expected 200)
+    $ echo $?
+    1
+
+    $ ./scripts/healthcheck.sh http://172.28.243.25:23668
+    OK: http://172.28.243.25:23668 returned HTTP 200
+    $ echo $?
+    0
+
+The first run failed because nothing was listening yet. The second ran against the container started by Nomad.
