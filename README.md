@@ -117,3 +117,46 @@ Two scripts under `scripts/`. Both start with a shebang, use `set -euo pipefail`
     0
 
 The first run failed because nothing was listening yet. The second ran against the container started by Nomad.
+
+## Task 3: Containerisation
+
+`app/Dockerfile` is based on the pinned tag `nginx:1.27-alpine-slim` (no `latest`). `app/nginx.conf` serves the page on port 8080 and returns 200 on `/healthz`. NGINX runs as the non-root `nginx` user, the image declares `EXPOSE 8080` and a `HEALTHCHECK`, and the `BUILD_SHA` build argument is written into the page and into the `X-Build-Sha` response header.
+
+Build and run:
+
+    docker build --build-arg BUILD_SHA=$(git rev-parse --short HEAD) -t devops-intern-final:local app
+    docker run -d --name intern-app -p 8080:8080 devops-intern-final:local
+
+Image size (`docker images`), well under the 60 MB limit:
+
+    REPOSITORY            TAG       SIZE      IMAGE ID
+    devops-intern-final   local     19.5MB    05e55ca95032
+
+Container evidence (`docker ps`, `curl`, `whoami`):
+
+    $ docker ps --filter name=intern-app
+    CONTAINER ID   IMAGE                       STATUS                   PORTS
+    caf82a640ffa   devops-intern-final:local   Up (healthy)             0.0.0.0:8080->8080/tcp
+
+    $ curl -i http://localhost:8080/
+    HTTP/1.1 200 OK
+    Server: nginx
+    Content-Type: text/html
+    X-Build-Sha: a084fd7
+    ...
+      <h1>DevOps Intern Final Assessment</h1>
+      <p>Name: Muhammad Owais</p>
+      <p>Assessment date: 2026-12-20</p>
+      <p>Build ID: a084fd7</p>
+
+    $ curl -i http://localhost:8080/healthz
+    HTTP/1.1 200 OK
+    Content-Type: text/plain
+    X-Build-Sha: a084fd7
+
+    ok
+
+    $ docker exec intern-app whoami
+    nginx
+
+The container runs as the non-root `nginx` user, `/healthz` returns 200 and the build ID from the build argument appears in both the page and the response header. The `HEALTHCHECK` in the Dockerfile marks the container `healthy` after about 30 seconds.
