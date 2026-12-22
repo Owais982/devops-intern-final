@@ -160,3 +160,31 @@ Container evidence (`docker ps`, `curl`, `whoami`):
     nginx
 
 The container runs as the non-root `nginx` user, `/healthz` returns 200 and the build ID from the build argument appears in both the page and the response header. The `HEALTHCHECK` in the Dockerfile marks the container `healthy` after about 30 seconds.
+
+## Task 4: Continuous integration
+
+`.github/workflows/ci.yml` runs on every push and pull request to `main`. The four jobs run in order (`needs:`), so each one consumes the output of the previous one:
+
+| Job | What it does |
+| --- | --- |
+| `lint` | ShellCheck on `scripts/*.sh` and Hadolint (v2.12.0, run as a container) on `app/Dockerfile` |
+| `build` | Builds the image with `BUILD_SHA=${{ github.sha }}` and passes it on as an artifact, so the same image is tested and published |
+| `test` | Loads that image, starts the container, waits until `/healthz` answers, then runs `scripts/healthcheck.sh`. If the endpoint does not return 200 the script exits non-zero, the job fails and `publish` never runs |
+| `publish` | Only on a push to `main`: pushes the image to `ghcr.io` tagged with the commit SHA and with `latest` |
+
+Security choices:
+
+- Third-party actions are pinned to a major version (`actions/checkout@v4`, `actions/upload-artifact@v4`, `actions/download-artifact@v4`, `docker/login-action@v3`).
+- The workflow-level `GITHUB_TOKEN` permission is `contents: read`. Only the `publish` job gets `packages: write`.
+- The registry login uses the automatic `GITHUB_TOKEN`. There are no long-lived credentials in the repository.
+
+Evidence:
+
+- Pull request #3 (the workflow itself): `lint`, `build` and `test` all succeeded, and `publish` was skipped as intended on a pull request.
+- After the merge, the run on `main` (CI #2) completed successfully with all four jobs, including `publish`.
+- All runs: https://github.com/Owais982/devops-intern-final/actions
+- The published package has two tags, `latest` and the commit SHA `c38133410b3e6eca1b761cc7c21ba16d637ad5e4`, and its visibility is public:
+
+      docker pull ghcr.io/owais982/devops-intern-final:latest
+
+The CI status badge is at the top of this README.
