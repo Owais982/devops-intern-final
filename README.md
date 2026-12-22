@@ -277,3 +277,37 @@ Status (allocation running, deployment successful, 1 healthy):
     
     
     ==> View job details and metrics in the Web UI: http://127.0.0.1:4646/ui/jobs/nginx-app@default
+
+Run (first deployment, output captured at submit time):
+
+    $ nomad job run nomad/nginx-app.nomad.hcl
+    ==> 2026-12-22T14:14:25+05:00: Monitoring evaluation "e93e583d"
+        2026-12-22T14:14:25+05:00: Evaluation triggered by job "nginx-app"
+        2026-12-22T14:14:25+05:00: Evaluation within deployment: "3d2b9ee1"
+        2026-12-22T14:14:25+05:00: Allocation "41daf35a" created: node "9539be57", group "web"
+        2026-12-22T14:14:25+05:00: Evaluation status changed: "pending" -> "complete"
+    ==> 2026-12-22T14:14:25+05:00: Evaluation "e93e583d" finished with status "complete"
+    ==> 2026-12-22T14:14:25+05:00: Monitoring deployment "3d2b9ee1"
+      ✓ Deployment "3d2b9ee1" successful
+
+Dynamic port, Consul registration and health check:
+
+    $ nomad alloc status 41daf35a | grep -A3 "Allocation Addresses"
+    Allocation Addresses:
+    Label  Dynamic  Address
+    *http  yes      172.28.243.25:23668 -> 8080
+
+The Consul health API (`/v1/health/service/nginx-app?passing`) listed the service `nginx-app` with the check `service: "nginx-app" check` in status `passing`, with the output `HTTP GET http://172.28.243.25:31086/healthz: 200 OK Output: ok` (this was captured on the first run, when Nomad had assigned port 31086; after restarting Docker Desktop the job got port 23668).
+
+The application responds on the Nomad-assigned port, and the build ID is the commit SHA published by CI:
+
+    $ ./scripts/healthcheck.sh http://172.28.243.25:23668
+    OK: http://172.28.243.25:23668 returned HTTP 200
+
+    $ curl -i http://172.28.243.25:31086/healthz
+    HTTP/1.1 200 OK
+    X-Build-Sha: c38133410b3e6eca1b761cc7c21ba16d637ad5e4
+
+    ok
+
+The `shutdown_delay` warning in the output is a known suggestion that I did not apply (see Known Limitations).
