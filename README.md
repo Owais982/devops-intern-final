@@ -183,11 +183,19 @@ Evidence:
 - Pull request #3 (the workflow itself): `lint`, `build` and `test` all succeeded, and `publish` was skipped as intended on a pull request.
 - After the merge, the run on `main` (CI #2) completed successfully with all four jobs, including `publish`.
 - All runs: https://github.com/Owais982/devops-intern-final/actions
-- The published package has two tags, `latest` and the commit SHA `c38133410b3e6eca1b761cc7c21ba16d637ad5e4`, and its visibility is public:
+- The published package is public and has one tag per commit pushed to main plus `latest`. The version deployed by Nomad is `c38133410b3e6eca1b761cc7c21ba16d637ad5e4`:
 
       docker pull ghcr.io/owais982/devops-intern-final:latest
 
 The CI status badge is at the top of this README.
+
+CI run on main, all four jobs green:
+
+![CI run](docs/screenshots/ci-green.png)
+
+Published package in GHCR (public):
+
+![GHCR package](docs/screenshots/ghcr-package.png)
 
 ## Task 5: Orchestration with Nomad
 
@@ -311,6 +319,14 @@ The application responds on the Nomad-assigned port, and the build ID is the com
     ok
 
 The `shutdown_delay` warning in the output is a known suggestion that I did not apply (see Known Limitations).
+
+Nomad UI, job running and healthy:
+
+![Nomad job](docs/screenshots/nomad-job.png)
+
+Consul UI, service registered with a passing check:
+
+![Consul service](docs/screenshots/consul-service.png)
 
 ## Task 6: Log aggregation with Grafana Loki
 
