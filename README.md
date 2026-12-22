@@ -311,3 +311,58 @@ The application responds on the Nomad-assigned port, and the build ID is the com
     ok
 
 The `shutdown_delay` warning in the output is a known suggestion that I did not apply (see Known Limitations).
+
+## Task 6: Log aggregation with Grafana Loki
+
+The stack lives in `monitoring/`: `docker-compose.yaml` (Loki 3.5.0, Promtail 3.5.0, Grafana 12.0.0, all pinned), `loki-config.yaml` and `promtail-config.yaml`. Both config files are committed and mounted read-only, so nothing is a default pulled at runtime. Full notes: [monitoring/loki_setup.md](monitoring/loki_setup.md).
+
+Start and check:
+
+    docker compose -f monitoring/docker-compose.yaml up -d
+    curl -s http://localhost:3100/ready
+    ready
+
+Promtail finds the container that Nomad started (`nginx-<allocation id>`) through the Docker socket and attaches these labels: `job`, `service`, `container` and `nomad_alloc_id`.
+
+I requested two missing paths on purpose (`/does-not-exist` and `/missing-page`), which gave HTTP 404, and then queried Loki through its API:
+
+    $ curl -s -G "http://localhost:3100/loki/api/v1/query_range" --data-urlencode 'query={job="nginx-app"} |= " 404 "'
+
+The result contained exactly the two 404 access-log lines with their labels:
+
+    {"container":"nginx-41daf35a-f8a1-bfef-41fa-85e820f550a3","job":"nginx-app","nomad_alloc_id":"41daf35a-f8a1-bfef-41fa-85e820f550a3","service":"nginx-app"}
+    172.17.0.1 - - [22/Dec/2026:09:20:19 +0000] "GET /missing-page HTTP/1.1" 404 146 "-" "curl/8.18.0"
+    172.17.0.1 - - [22/Dec/2026:09:20:10 +0000] "GET /does-not-exist HTTP/1.1" 404 146 "-" "curl/8.18.0"
+
+The same LogQL query in Grafana Explore (data source Loki at `http://loki:3100`, Grafana on port 3001):
+
+    {job="nginx-app"} |= " 404 "
+
+![Grafana Explore showing the 404 lines](docs/screenshots/grafana-explore.jpg)
+
+## Troubleshooting
+
+Problems I actually hit and how I fixed them:
+
+1. **`env: 'bash\r': No such file or directory` when running `healthcheck.sh`.** Windows Git had checked the scripts out with CRLF line endings. I removed the carriage returns with `sed -i 's/\r$//' scripts/*.sh` and added a `.gitattributes` file (`*.sh text eol=lf`, plus Dockerfile and config files) so the files always use LF.
+2. **`docker: command not found` inside Ubuntu.** Docker Desktop's WSL integration was off. I enabled it under Settings, Resources, WSL integration for Ubuntu, then reopened the Ubuntu window.
+3. **Grafana did not start: `ports are not available: exposing port TCP 0.0.0.0:3000`.** Another program on the host used port 3000. I changed the mapping to `3001:3000` and ran `docker compose up -d` again.
+4. **`git push` from Ubuntu asked for a username and failed with "Password authentication is not supported".** Git inside WSL was not signed in to GitHub. I pushed from Windows PowerShell, which was already authenticated. The repository is shared between both.
+5. **After restarting Docker Desktop, every container was `Exited (255)` and Nomad and Consul had stopped.** Nomad dev mode keeps no state, so I restarted Consul and Nomad, submitted the job again (new allocation and a new dynamic port) and ran `docker compose up -d` again.
+6. **Grafana login failed after the restart.** The admin password had been changed earlier and stored in the Grafana volume. I reset it with `docker exec -it monitoring-grafana-1 grafana cli admin reset-admin-password <new password>`.
+
+## Known Limitations
+
+This is a learning setup, not a production system.
+
+- Nomad and Consul run in single-node development mode: no clustering, no ACLs, no TLS and no persistent state.
+- The Nomad job's default `image_tag` is hard-coded to a CI commit SHA. A real pipeline would pass the new tag automatically after each publish. Nothing deploys to Nomad from CI yet.
+- `shutdown_delay` is not set, so Nomad warns that Consul may still route traffic to a task while it stops.
+- Promtail is deprecated in favour of Grafana Alloy. I used Promtail because the task asks for `promtail-config.yaml`. I would migrate to Alloy.
+- Promtail has read access to the Docker socket, which is a security risk. A production setup would restrict it.
+- Grafana uses the default admin account on a fresh volume, and Loki has authentication turned off.
+- Only NGINX access and error logs are collected, with no metrics or alerts.
+- The Nomad job uses a public image from GHCR. A private registry would need credentials in the job.
+- I did not attempt an optional extension.
+
+With more time I would add an automated deploy job, Alloy, metrics with Prometheus and alerting.
