@@ -188,3 +188,92 @@ Evidence:
       docker pull ghcr.io/owais982/devops-intern-final:latest
 
 The CI status badge is at the top of this README.
+
+## Task 5: Orchestration with Nomad
+
+`nomad/nginx-app.nomad.hcl` deploys the image that CI published.
+
+| Requirement | How the job does it |
+| --- | --- |
+| `type = "service"`, one group, one task, docker driver | `job "nginx-app"`, group `web`, task `nginx` |
+| Image from GHCR, tag as an HCL variable | `image = "ghcr.io/owais982/devops-intern-final:${var.image_tag}"`, variable `image_tag` defaults to the commit SHA published by CI |
+| 100 MHz CPU, 64 MB memory | `resources { cpu = 100  memory = 64 }` (no deviation) |
+| Dynamic named port | `port "http" { to = 8080 }`, Nomad picks the host port |
+| Consul service with HTTP check | `service "nginx-app"`, check `GET /healthz`, interval 10s, timeout 2s |
+| Rolling update | `update { max_parallel = 1  min_healthy_time = "10s"  healthy_deadline = "2m"  auto_revert = true }` |
+| Restart and reschedule | `restart` (3 attempts in 5 minutes, then fail), `reschedule` with exponential delay |
+
+Nomad and Consul ran locally as dev agents (Nomad 2.1.1, Consul 2.1.1):
+
+    consul agent -dev
+    sudo nomad agent -dev -bind 0.0.0.0 -network-interface eth0
+
+Validate:
+
+    $ nomad job validate nomad/nginx-app.nomad.hcl
+    Job Warnings:
+    1 warning:
+    
+    * group "web" defines services, but neither the group nor any of its tasks have shutdown_delay set
+    
+    Job validation successful
+
+Plan:
+
+    $ nomad job plan nomad/nginx-app.nomad.hcl
+    Job: "nginx-app"
+    Task Group: "web" (1 ignore)
+      Task: "nginx"
+    
+    Scheduler dry-run:
+    - All tasks successfully allocated.
+    
+    Job Warnings:
+    1 warning:
+    
+    * group "web" defines services, but neither the group nor any of its tasks have shutdown_delay set
+    
+    Job Modify Index: 12
+    To submit the job with version verification run:
+    
+    nomad job run -check-index 12 nomad/nginx-app.nomad.hcl
+    
+    When running the job with the check-index flag, the job will only be run if the
+    job modify index given matches the server-side version. If the index has
+    changed, another user has modified the job and the plan's results are
+    potentially invalid.
+
+Status (allocation running, deployment successful, 1 healthy):
+
+    $ nomad job status nginx-app
+    ID            = nginx-app
+    Name          = nginx-app
+    Submit Date   = 2026-12-22T14:14:25+05:00
+    Type          = service
+    Priority      = 50
+    Datacenters   = dc1
+    Namespace     = default
+    Node Pool     = default
+    Status        = running
+    Periodic      = false
+    Parameterized = false
+    
+    Summary
+    Task Group  Queued  Starting  Running  Failed  Complete  Lost  Unknown
+    web         0       0         1        0       0         0     0
+    
+    Latest Deployment
+    ID          = 3d2b9ee1
+    Status      = successful
+    Description = Deployment completed successfully
+    
+    Deployed
+    Task Group  Auto Revert  Desired  Placed  Healthy  Unhealthy  Progress Deadline
+    web         true         1        1       1        0          2026-12-22T14:24:53+05:00
+    
+    Allocations
+    ID        Node ID   Task Group  Version  Desired  Status   Created    Modified
+    41daf35a  9539be57  web         0        run      running  54m6s ago  53m37s ago
+    
+    
+    ==> View job details and metrics in the Web UI: http://127.0.0.1:4646/ui/jobs/nginx-app@default
