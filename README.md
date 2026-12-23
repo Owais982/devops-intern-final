@@ -71,7 +71,7 @@ Grafana is on http://localhost:3001 (user `admin`, password `admin` on a fresh v
 ## Task 1: Source control
 
 - Public repository `devops-intern-final`, work done on `feature/*` branches.
-- Every change was merged into `main` through a pull request that I opened and reviewed (#1 scripts, #2 docker, #3 CI, #4 readme badge, #5 Nomad, #6 monitoring).
+- After the initial commit, changes were merged into `main` through pull requests (#1 scripts, #2 docker, #3 CI, #4 readme badge, #5 Nomad, #6 monitoring, #7 documentation, #8 this correction). Pull request #1 includes a written self-review.
 - Conventional commit messages (`feat:`, `ci:`, `docs:`, `chore:`).
 - `.gitignore` excludes editor metadata (`.idea/`, `.vscode/`), `.env` and logs. `.gitattributes` forces LF line endings for scripts and config files.
 - Full commit history: https://github.com/Owais982/devops-intern-final/commits/main
