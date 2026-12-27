@@ -43,7 +43,7 @@ Only the 404 responses, after deliberately requesting `/does-not-exist` and `/mi
 ## Results
 
 The second query returned exactly the two 404 lines, both with the labels
-`container`, `job` and `nomad_alloc_id`:
+`container`, `job`, `service` and `nomad_alloc_id`:
 
     GET /missing-page HTTP/1.1" 404 146
     GET /does-not-exist HTTP/1.1" 404 146
