@@ -3,7 +3,7 @@
 [![CI](https://github.com/Owais982/devops-intern-final/actions/workflows/ci.yml/badge.svg)](https://github.com/Owais982/devops-intern-final/actions/workflows/ci.yml)
 
 - **Name:** Muhammad Owais
-- **Submission date:** 2026-12-22
+- **Submission date:** 2026-12-27
 - **Repository:** https://github.com/Owais982/devops-intern-final
 - **Image:** `ghcr.io/owais982/devops-intern-final`
 
@@ -54,7 +54,7 @@ git clone https://github.com/Owais982/devops-intern-final.git
 cd devops-intern-final
 docker build --build-arg BUILD_SHA=$(git rev-parse --short HEAD) -t devops-intern-final:local app
 docker run -d --name intern-app -p 8080:8080 devops-intern-final:local
-./scripts/healthcheck.sh
+sleep 3 && ./scripts/healthcheck.sh
 ```
 
 Then, to run it under Nomad with logs in Loki (each of the first two needs its own terminal):
